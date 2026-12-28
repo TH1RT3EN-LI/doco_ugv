@@ -13,7 +13,7 @@ from launch.actions import (
 )
 from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
-from launch.substitutions import EnvironmentVariable, LaunchConfiguration
+from launch.substitutions import EnvironmentVariable, LaunchConfiguration, PythonExpression
 from launch_ros.actions import Node, SetRemap
 from launch_ros.parameter_descriptions import ParameterValue
 
@@ -41,6 +41,12 @@ def generate_launch_description():
     params_file = LaunchConfiguration("params_file")
     effective_params_file = LaunchConfiguration("effective_params_file")
     rviz_config = LaunchConfiguration("rviz_config")
+    use_airsim_bridge = LaunchConfiguration("use_airsim_bridge")
+    airsim_ip = LaunchConfiguration("airsim_ip")
+    airsim_port = LaunchConfiguration("airsim_port")
+    airsim_vehicle_name = LaunchConfiguration("airsim_vehicle_name")
+    airsim_lidar_name = LaunchConfiguration("airsim_lidar_name")
+    ignore_collision = LaunchConfiguration("ignore_collision")
     global_frame = LaunchConfiguration("global_frame")
     ugv_map_frame = LaunchConfiguration("ugv_map_frame")
     global_to_ugv_map = LaunchConfiguration("global_to_ugv_map")
@@ -73,6 +79,51 @@ def generate_launch_description():
     relative_goal_service_align_yaw_to_motion = LaunchConfiguration(
         "relative_goal_service_align_yaw_to_motion"
     )
+    relative_goal_topic = LaunchConfiguration("relative_goal_topic")
+    enable_geo_waypoint_mission = LaunchConfiguration("enable_geo_waypoint_mission")
+    geo_waypoint_mission_topic = LaunchConfiguration("geo_waypoint_mission_topic")
+    geo_waypoint_global_position_topic = LaunchConfiguration(
+        "geo_waypoint_global_position_topic"
+    )
+    geo_waypoint_mission_status_topic = LaunchConfiguration(
+        "geo_waypoint_mission_status_topic"
+    )
+    geo_waypoint_goal_service_name = LaunchConfiguration(
+        "geo_waypoint_goal_service_name"
+    )
+    geo_waypoint_map_frame = LaunchConfiguration("geo_waypoint_map_frame")
+    geo_waypoint_base_frame = LaunchConfiguration("geo_waypoint_base_frame")
+    geo_waypoint_coordinate_mode = LaunchConfiguration("geo_waypoint_coordinate_mode")
+    geo_waypoint_transform_timeout_sec = LaunchConfiguration(
+        "geo_waypoint_transform_timeout_sec"
+    )
+    geo_waypoint_service_wait_timeout_sec = LaunchConfiguration(
+        "geo_waypoint_service_wait_timeout_sec"
+    )
+    geo_waypoint_resolve_context_timeout_sec = LaunchConfiguration(
+        "geo_waypoint_resolve_context_timeout_sec"
+    )
+    geo_waypoint_xy_goal_tolerance = LaunchConfiguration(
+        "geo_waypoint_xy_goal_tolerance"
+    )
+    geo_waypoint_yaw_goal_tolerance = LaunchConfiguration(
+        "geo_waypoint_yaw_goal_tolerance"
+    )
+
+    map_sanitizer = Node(
+        package="ugv_bringup",
+        executable="map_sanitizer",
+        name="map_sanitizer",
+        output="screen",
+        parameters=[
+            {
+                "input_map_topic": "/map",
+                "output_map_topic": "/ugv/map_sanitized",
+                "output_map_metadata_topic": "/ugv/map_sanitized_metadata",
+                "map_frame": ugv_map_frame,
+            }
+        ],
+    )
 
     rewritten_params = RewrittenYaml(
         source_file=effective_params_file,
@@ -89,9 +140,17 @@ def generate_launch_description():
         launch_arguments={
             "use_sim_time": use_sim_time,
             "use_foxglove": use_foxglove,
-            "use_lidar": "true",
+            "use_lidar": PythonExpression(
+                ["'false' if '", use_airsim_bridge, "' == 'true' else 'true'"]
+            ),
+            "use_airsim_bridge": use_airsim_bridge,
             "odom0": odom0,
             "imu0": imu0,
+            "airsim_ip": airsim_ip,
+            "airsim_port": airsim_port,
+            "airsim_vehicle_name": airsim_vehicle_name,
+            "airsim_lidar_name": airsim_lidar_name,
+            "ignore_collision": ignore_collision,
             "global_frame": global_frame,
             "ugv_map_frame": ugv_map_frame,
             "global_to_ugv_map": global_to_ugv_map,
@@ -156,6 +215,7 @@ def generate_launch_description():
                     relative_goal_service_align_yaw_to_motion,
                     value_type=bool,
                 ),
+                "relative_goal_topic": relative_goal_topic,
             }
         ],
         condition=IfCondition(enable_relative_goal_service),
@@ -181,6 +241,46 @@ def generate_launch_description():
         condition=IfCondition(enable_goal_pose_service),
     )
 
+    geo_waypoint_mission = Node(
+        package="ugv_bringup",
+        executable="geo_waypoint_mission",
+        name="geo_waypoint_mission",
+        output="screen",
+        parameters=[
+            {
+                "use_sim_time": use_sim_time_param,
+                "mission_topic": geo_waypoint_mission_topic,
+                "global_position_topic": geo_waypoint_global_position_topic,
+                "mission_status_topic": geo_waypoint_mission_status_topic,
+                "goal_service_name": geo_waypoint_goal_service_name,
+                "map_frame": geo_waypoint_map_frame,
+                "base_frame": geo_waypoint_base_frame,
+                "coordinate_mode": geo_waypoint_coordinate_mode,
+                "transform_timeout_sec": ParameterValue(
+                    geo_waypoint_transform_timeout_sec,
+                    value_type=float,
+                ),
+                "service_wait_timeout_sec": ParameterValue(
+                    geo_waypoint_service_wait_timeout_sec,
+                    value_type=float,
+                ),
+                "resolve_context_timeout_sec": ParameterValue(
+                    geo_waypoint_resolve_context_timeout_sec,
+                    value_type=float,
+                ),
+                "xy_goal_tolerance": ParameterValue(
+                    geo_waypoint_xy_goal_tolerance,
+                    value_type=float,
+                ),
+                "yaw_goal_tolerance": ParameterValue(
+                    geo_waypoint_yaw_goal_tolerance,
+                    value_type=float,
+                ),
+            }
+        ],
+        condition=IfCondition(enable_geo_waypoint_mission),
+    )
+
     return LaunchDescription(
         [
             DeclareLaunchArgument("use_sim_time", default_value=EnvironmentVariable("USE_SIM_TIME", default_value="false")),
@@ -188,6 +288,16 @@ def generate_launch_description():
             DeclareLaunchArgument("use_rviz", default_value="true"),
             DeclareLaunchArgument("autostart", default_value="true"),
             DeclareLaunchArgument("use_foxglove", default_value="false"),
+            DeclareLaunchArgument("use_airsim_bridge", default_value="false"),
+            DeclareLaunchArgument("airsim_ip", default_value="127.0.0.1"),
+            DeclareLaunchArgument("airsim_port", default_value="41451"),
+            DeclareLaunchArgument("airsim_vehicle_name", default_value="Car1"),
+            DeclareLaunchArgument("airsim_lidar_name", default_value="Lidar1"),
+            DeclareLaunchArgument(
+                "ignore_collision",
+                default_value="false",
+                description="Whether the AirSim pose-stepping bridge should bypass collision checks",
+            ),
             DeclareLaunchArgument("log_level", default_value="info"),
             DeclareLaunchArgument("odom0", default_value="/ugv/odom"),
             DeclareLaunchArgument("imu0", default_value="/ugv/imu"),
@@ -247,6 +357,62 @@ def generate_launch_description():
                 "relative_goal_service_align_yaw_to_motion",
                 default_value="false",
             ),
+            DeclareLaunchArgument(
+                "relative_goal_topic",
+                default_value="/ugv/navigation/relative_goal",
+            ),
+            DeclareLaunchArgument(
+                "enable_geo_waypoint_mission",
+                default_value="true",
+            ),
+            DeclareLaunchArgument(
+                "geo_waypoint_mission_topic",
+                default_value="/ugv/cmd/waypoint_mission_geo",
+            ),
+            DeclareLaunchArgument(
+                "geo_waypoint_global_position_topic",
+                default_value="/ugv/state/global_position",
+            ),
+            DeclareLaunchArgument(
+                "geo_waypoint_mission_status_topic",
+                default_value="/ugv/state/mission_status",
+            ),
+            DeclareLaunchArgument(
+                "geo_waypoint_goal_service_name",
+                default_value="/ugv/navigation/go_to_pose",
+            ),
+            DeclareLaunchArgument(
+                "geo_waypoint_map_frame",
+                default_value=ugv_map_frame,
+            ),
+            DeclareLaunchArgument(
+                "geo_waypoint_base_frame",
+                default_value="ugv_base_footprint",
+            ),
+            DeclareLaunchArgument(
+                "geo_waypoint_coordinate_mode",
+                default_value="gcj02",
+            ),
+            DeclareLaunchArgument(
+                "geo_waypoint_transform_timeout_sec",
+                default_value="0.30",
+            ),
+            DeclareLaunchArgument(
+                "geo_waypoint_service_wait_timeout_sec",
+                default_value="5.0",
+            ),
+            DeclareLaunchArgument(
+                "geo_waypoint_resolve_context_timeout_sec",
+                default_value="5.0",
+            ),
+            DeclareLaunchArgument(
+                "geo_waypoint_xy_goal_tolerance",
+                default_value="0.08",
+            ),
+            DeclareLaunchArgument(
+                "geo_waypoint_yaw_goal_tolerance",
+                default_value="0.10",
+            ),
             DeclareLaunchArgument("params_file", default_value=default_params_file),
             DeclareLaunchArgument("effective_params_file", default_value=default_params_file),
             DeclareLaunchArgument("rviz_config", default_value=default_rviz_config),
@@ -256,6 +422,8 @@ def generate_launch_description():
             nav2_navigation_launch,
             goal_pose_service,
             relative_goal_service,
+            geo_waypoint_mission,
+            map_sanitizer,
             rviz_launch,
         ]
     )

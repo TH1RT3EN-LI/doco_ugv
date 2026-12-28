@@ -2,9 +2,14 @@ import os
 from datetime import datetime
 from pathlib import Path
 
-from ament_index_python.packages import get_package_share_directory
+from ament_index_python.packages import PackageNotFoundError, get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, ExecuteProcess, IncludeLaunchDescription
+from launch.actions import (
+    DeclareLaunchArgument,
+    ExecuteProcess,
+    IncludeLaunchDescription,
+    LogInfo,
+)
 from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
@@ -28,9 +33,18 @@ def next_bag_run_id(base_dir: Path, prefix: str) -> int:
     return max_id + 1
 
 
+def optional_package_share_directory(package_name: str) -> str | None:
+    try:
+        return get_package_share_directory(package_name)
+    except PackageNotFoundError:
+        return None
+
+
 def generate_launch_description():
     bringup_share = get_package_share_directory("ugv_bringup")
-    relative_position_fusion_share = get_package_share_directory("relative_position_fusion")
+    relative_position_fusion_share = optional_package_share_directory(
+        "relative_position_fusion"
+    )
 
     default_nav2_params_file = os.path.join(
         bringup_share, "config", "nav2_online_slam.yaml"
@@ -58,6 +72,12 @@ def generate_launch_description():
     imu0 = LaunchConfiguration("imu0")
     params_file = LaunchConfiguration("params_file")
     rviz_config = LaunchConfiguration("rviz_config")
+    use_airsim_bridge = LaunchConfiguration("use_airsim_bridge")
+    airsim_ip = LaunchConfiguration("airsim_ip")
+    airsim_port = LaunchConfiguration("airsim_port")
+    airsim_vehicle_name = LaunchConfiguration("airsim_vehicle_name")
+    airsim_lidar_name = LaunchConfiguration("airsim_lidar_name")
+    ignore_collision = LaunchConfiguration("ignore_collision")
     global_frame = LaunchConfiguration("global_frame")
     ugv_map_frame = LaunchConfiguration("ugv_map_frame")
     global_to_ugv_map = LaunchConfiguration("global_to_ugv_map")
@@ -85,6 +105,12 @@ def generate_launch_description():
             "use_rviz": use_rviz,
             "autostart": autostart,
             "use_foxglove": use_foxglove,
+            "use_airsim_bridge": use_airsim_bridge,
+            "airsim_ip": airsim_ip,
+            "airsim_port": airsim_port,
+            "airsim_vehicle_name": airsim_vehicle_name,
+            "airsim_lidar_name": airsim_lidar_name,
+            "ignore_collision": ignore_collision,
             "log_level": log_level,
             "odom0": odom0,
             "imu0": imu0,
@@ -97,26 +123,37 @@ def generate_launch_description():
         }.items(),
     )
 
-    relative_position_fusion_launch = IncludeLaunchDescription(
-        PythonLaunchDescriptionSource(
-            os.path.join(
-                relative_position_fusion_share,
-                "launch",
-                "relative_position_fusion.launch.py",
-            )
-        ),
-        condition=IfCondition(enable_relative_position_fusion),
-        launch_arguments={
-            "preset": "",
-            "use_sim_time": use_sim_time,
-            "global_frame": global_frame,
-            "uav_body_frame": uav_body_frame,
-            "uav_odom_topic": uav_odom_topic,
-            "uav_twist_in_child_frame": uav_twist_in_child_frame,
-            "enable_relative_tracking": "false",
-            "config_overlay": relative_position_fusion_config,
-        }.items(),
-    )
+    relative_position_fusion_launch = None
+    relative_position_fusion_missing_notice = None
+    if relative_position_fusion_share is not None:
+        relative_position_fusion_launch = IncludeLaunchDescription(
+            PythonLaunchDescriptionSource(
+                os.path.join(
+                    relative_position_fusion_share,
+                    "launch",
+                    "relative_position_fusion.launch.py",
+                )
+            ),
+            condition=IfCondition(enable_relative_position_fusion),
+            launch_arguments={
+                "preset": "",
+                "use_sim_time": use_sim_time,
+                "global_frame": global_frame,
+                "uav_body_frame": uav_body_frame,
+                "uav_odom_topic": uav_odom_topic,
+                "uav_twist_in_child_frame": uav_twist_in_child_frame,
+                "enable_relative_tracking": "false",
+                "config_overlay": relative_position_fusion_config,
+            }.items(),
+        )
+    else:
+        relative_position_fusion_missing_notice = LogInfo(
+            condition=IfCondition(enable_relative_position_fusion),
+            msg=(
+                "relative_position_fusion package not found; continuing without "
+                "cooperative relative-position fusion."
+            ),
+        )
 
     bag_record_topics = [
         "/map",
@@ -148,53 +185,65 @@ def generate_launch_description():
         condition=IfCondition(use_record_bag),
     )
 
-    return LaunchDescription(
-        [
-            DeclareLaunchArgument("use_sim_time", default_value="false"),
-            DeclareLaunchArgument("use_rviz", default_value="true"),
-            DeclareLaunchArgument("autostart", default_value="true"),
-            DeclareLaunchArgument("use_foxglove", default_value="false"),
-            DeclareLaunchArgument("log_level", default_value="info"),
-            DeclareLaunchArgument("odom0", default_value="/ugv/odom"),
-            DeclareLaunchArgument("imu0", default_value="/ugv/imu"),
-            DeclareLaunchArgument(
-                "params_file", default_value=default_nav2_params_file
-            ),
-            DeclareLaunchArgument("rviz_config", default_value=default_rviz_config),
-            DeclareLaunchArgument("global_frame", default_value="global"),
-            DeclareLaunchArgument("ugv_map_frame", default_value="ugv_map"),
-            DeclareLaunchArgument(
-                "global_to_ugv_map",
-                default_value="0,0,0,0,0,0",
-                description="Static transform x,y,z,roll,pitch,yaw from global_frame to ugv_map_frame",
-            ),
-            DeclareLaunchArgument("publish_global_map_tf", default_value="true"),
-            DeclareLaunchArgument(
-                "enable_relative_position_fusion", default_value="true"
-            ),
-            DeclareLaunchArgument(
-                "relative_position_fusion_config",
-                default_value=default_relative_fusion_config,
-            ),
-            DeclareLaunchArgument("uav_body_frame", default_value="uav_base_link"),
-            DeclareLaunchArgument(
-                "uav_odom_topic", default_value="/uav/state/odometry_px4"
-            ),
-            DeclareLaunchArgument("uav_twist_in_child_frame", default_value="true"),
-            DeclareLaunchArgument(
-                "uav_tag_detection_topic",
-                default_value="/uav/visual_landing/apriltag_detection",
-            ),
-            DeclareLaunchArgument(
-                "uav_tag_pose_topic",
-                default_value="/uav/visual_landing/apriltag_pose",
-            ),
-            DeclareLaunchArgument("use_record_bag", default_value="true"),
-            DeclareLaunchArgument(
-                "bag_output_dir", default_value=default_bag_output_dir
-            ),
-            online_navigation_launch,
-            relative_position_fusion_launch,
-            record_bag,
-        ]
-    )
+    actions = [
+        DeclareLaunchArgument("use_sim_time", default_value="false"),
+        DeclareLaunchArgument("use_rviz", default_value="true"),
+        DeclareLaunchArgument("autostart", default_value="true"),
+        DeclareLaunchArgument("use_foxglove", default_value="false"),
+        DeclareLaunchArgument("use_airsim_bridge", default_value="false"),
+        DeclareLaunchArgument("airsim_ip", default_value="127.0.0.1"),
+        DeclareLaunchArgument("airsim_port", default_value="41451"),
+        DeclareLaunchArgument("airsim_vehicle_name", default_value="Car1"),
+        DeclareLaunchArgument("airsim_lidar_name", default_value="Lidar1"),
+        DeclareLaunchArgument(
+            "ignore_collision",
+            default_value="false",
+            description="Whether the AirSim pose-stepping bridge should bypass collision checks",
+        ),
+        DeclareLaunchArgument("log_level", default_value="info"),
+        DeclareLaunchArgument("odom0", default_value="/ugv/odom"),
+        DeclareLaunchArgument("imu0", default_value="/ugv/imu"),
+        DeclareLaunchArgument("params_file", default_value=default_nav2_params_file),
+        DeclareLaunchArgument("rviz_config", default_value=default_rviz_config),
+        DeclareLaunchArgument("global_frame", default_value="global"),
+        DeclareLaunchArgument("ugv_map_frame", default_value="ugv_map"),
+        DeclareLaunchArgument(
+            "global_to_ugv_map",
+            default_value="0,0,0,0,0,0",
+            description="Static transform x,y,z,roll,pitch,yaw from global_frame to ugv_map_frame",
+        ),
+        DeclareLaunchArgument("publish_global_map_tf", default_value="true"),
+        DeclareLaunchArgument(
+            "enable_relative_position_fusion", default_value="true"
+        ),
+        DeclareLaunchArgument(
+            "relative_position_fusion_config",
+            default_value=default_relative_fusion_config,
+        ),
+        DeclareLaunchArgument("uav_body_frame", default_value="uav_base_link"),
+        DeclareLaunchArgument(
+            "uav_odom_topic", default_value="/uav/state/odometry_px4"
+        ),
+        DeclareLaunchArgument("uav_twist_in_child_frame", default_value="true"),
+        DeclareLaunchArgument(
+            "uav_tag_detection_topic",
+            default_value="/uav/visual_landing/apriltag_detection",
+        ),
+        DeclareLaunchArgument(
+            "uav_tag_pose_topic",
+            default_value="/uav/visual_landing/apriltag_pose",
+        ),
+        DeclareLaunchArgument("use_record_bag", default_value="true"),
+        DeclareLaunchArgument(
+            "bag_output_dir", default_value=default_bag_output_dir
+        ),
+        online_navigation_launch,
+        record_bag,
+    ]
+
+    if relative_position_fusion_launch is not None:
+        actions.append(relative_position_fusion_launch)
+    if relative_position_fusion_missing_notice is not None:
+        actions.append(relative_position_fusion_missing_notice)
+
+    return LaunchDescription(actions)

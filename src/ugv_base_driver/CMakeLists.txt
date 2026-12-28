@@ -14,8 +14,8 @@ find_package(sensor_msgs REQUIRED)
 find_package(std_msgs REQUIRED)
 find_package(tf2 REQUIRED)
 find_package(tf2_geometry_msgs REQUIRED)
-find_package(serial_driver REQUIRED)
-find_package(io_context REQUIRED)
+find_package(serial_driver QUIET)
+find_package(io_context QUIET)
 
 if(BUILD_TESTING)
   find_package(ament_lint_auto REQUIRED)
@@ -37,20 +37,36 @@ if(BUILD_TESTING)
   endif()
 endif()
 
-add_executable(ugv_base_driver_node
-  src/ugv_base_driver.cpp
-  src/quaternion_solution.cpp
-)
+if(serial_driver_FOUND AND io_context_FOUND)
+  add_executable(ugv_base_driver_node
+    src/ugv_base_driver.cpp
+    src/quaternion_solution.cpp
+  )
 
-target_include_directories(ugv_base_driver_node PUBLIC
-  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
-  $<INSTALL_INTERFACE:include>
-)
+  target_include_directories(ugv_base_driver_node PUBLIC
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+    $<INSTALL_INTERFACE:include>
+  )
 
-ament_target_dependencies(ugv_base_driver_node
-  rclcpp geometry_msgs nav_msgs sensor_msgs std_msgs tf2 tf2_geometry_msgs
-  serial_driver io_context
-)
+  ament_target_dependencies(ugv_base_driver_node
+    rclcpp geometry_msgs nav_msgs sensor_msgs std_msgs tf2 tf2_geometry_msgs
+    serial_driver io_context
+  )
+else()
+  message(WARNING
+    "serial_driver/io_context not found; building ugv_base_driver_node stub. "
+    "Real chassis serial control will be unavailable in this workspace until "
+    "those ROS packages are installed."
+  )
+
+  add_executable(ugv_base_driver_node
+    src/ugv_base_driver_stub.cpp
+  )
+
+  ament_target_dependencies(ugv_base_driver_node
+    rclcpp
+  )
+endif()
 
 install(TARGETS ugv_base_driver_node
   DESTINATION lib/${PROJECT_NAME}

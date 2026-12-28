@@ -11,14 +11,18 @@
   <exec_depend>launch_ros</exec_depend>
   <exec_depend>ament_index_python</exec_depend>
   <exec_depend>rclpy</exec_depend>
+  <exec_depend>sensor_msgs</exec_depend>
   <exec_depend>geometry_msgs</exec_depend>
   <exec_depend>python3-yaml</exec_depend>
   <exec_depend>tf2_ros</exec_depend>
   <exec_depend>xacro</exec_depend>
   <exec_depend>ugv_bringup_interfaces</exec_depend>
+  <exec_depend>airsim_uav_control</exec_depend>
+  <exec_depend>airsim_uav_interfaces</exec_depend>
 
   <exec_depend>ugv_description</exec_depend>
   <exec_depend>ugv_base_driver</exec_depend>
+  <exec_depend>ugv_airsim_bridge</exec_depend>
   <exec_depend>ugv_slam_tools</exec_depend>
   <exec_depend>ugv_teleop</exec_depend>
   <exec_depend>orbbec_camera</exec_depend>
@@ -41,7 +45,6 @@
   <exec_depend>teleop_twist_joy</exec_depend>
   <exec_depend>twist_mux</exec_depend>
 
-  <exec_depend>ugv_safety_watchdog</exec_depend>
   <exec_depend>diagnostic_updater</exec_depend>
   <exec_depend>diagnostic_msgs</exec_depend>
 

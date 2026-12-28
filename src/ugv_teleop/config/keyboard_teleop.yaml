@@ -1,6 +1,6 @@
 keyboard_teleop_node:
   ros__parameters:
-    cmd_vel_topic: '/ugv/cmd_vel_keyboard'
+    cmd_vel_topic: '/ugv/cmd_vel'
     stamped: false
     frame_id: ''
     linear_speed: 0.5
@@ -19,7 +19,7 @@ keyboard_teleop_node:
 
 keyboard_gui_teleop_node:
   ros__parameters:
-    cmd_vel_topic: '/ugv/cmd_vel_keyboard'
+    cmd_vel_topic: '/ugv/cmd_vel'
     stamped: false
     frame_id: ''
     linear_speed: 0.5
@@ -37,7 +37,7 @@ keyboard_gui_teleop_node:
 
 keyboard_tty_teleop_node:
   ros__parameters:
-    cmd_vel_topic: '/ugv/cmd_vel_keyboard'
+    cmd_vel_topic: '/ugv/cmd_vel'
     stamped: false
     frame_id: ''
     linear_speed: 0.5
