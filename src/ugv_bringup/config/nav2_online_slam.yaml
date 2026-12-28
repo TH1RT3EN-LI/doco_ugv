@@ -213,7 +213,8 @@ controller_server:
         collision_cost: 1000000.0
         collision_margin_distance: 0.015
         near_goal_distance: 0.20
-        cost_scaling_factor: 7.5
+        # Keep the critic consistent with the softer local inflation gradient.
+        cost_scaling_factor: 5.5
         inflation_radius: 0.22
       PathAlignCritic:
         enabled: true
@@ -265,7 +266,9 @@ local_costmap:
         map_subscribe_transient_local: true
       inflation_layer:
         plugin: "nav2_costmap_2d::InflationLayer"
-        cost_scaling_factor: 7.5
+        # Slightly flatter inflation gradient reduces soft-stuck behavior
+        # when the square footprint must ride along inflated cost bands.
+        cost_scaling_factor: 5.5
         inflation_radius: 0.22
       obstacle_layer:
         plugin: "nav2_costmap_2d::ObstacleLayer"
